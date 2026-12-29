@@ -53,6 +53,17 @@ packages.
     ninja -C build
     ctest --test-dir build
 
+## Installing
+
+    cmake --install build --prefix ~/.local     # ~/.local/bin, no sudo
+    sudo cmake --install build                  # or /usr/local/bin
+
+This installs the program and a `.desktop` file. The `.desktop` file lets session
+managers list the program; it is hidden from desktop menus, since the program has
+no window. A session manager starts its clients from `PATH`, so the install must
+be somewhere on it. Ubuntu's login profile adds `~/.local/bin`. If a session
+manager cannot find the program there, install to `/usr/local` instead.
+
 ## Running
 
     midi2toMPE -c luvie:inst1        # from Luvie's Jack MIDI 2 port
@@ -73,12 +84,42 @@ Each instance drives one synth, since MPE uses all 16 channels for one instrumen
 Run one instance per synth, each fed by its own Luvie output. `--in-channel`
 converts a single input channel.
 
-## Sessions (NSM)
+## Sessions (NSM) and RaySession
 
-Run under a Non Session Manager, such as RaySession, it takes its client name from
-the session. It keeps its settings in a `.conf` file in the session folder, which
-can be edited. Options given on the command line override the file, and are saved
-into it.
+Under a Non Session Manager it takes its client name from the session, e.g.
+`midi2toMPE.nABCD`, and its JACK and ALSA ports appear under that name. It keeps
+its settings in a `.conf` file in the session folder. Options given on the
+command line override the file, and are saved into it.
+
+To use it in RaySession:
+
+1. Install it (see above).
+2. Open a session and add midi2toMPE from the list of applications. If it is not
+   listed, restart RaySession so it rescans its applications, or add it as an
+   executable named `midi2toMPE`.
+3. Choose its settings. Either:
+   - give options as the client's arguments in its properties, e.g.
+     `-m mono -b 24` for a mono synth with a ±24 semitone bend; or
+   - edit `midi2toMPE.nABCD.conf` in the session folder, then restart the client.
+4. Connect it in the patchbay:
+   - a Luvie *Jack MIDI 2* output to `midi2toMPE.nABCD:in`;
+   - `midi2toMPE.nABCD:out` to the synth.
+
+   RaySession saves the connections with the session.
+
+To drive several synths, add one midi2toMPE per synth, e.g. one in MPE mode for
+Surge XT and one in mono mode for a hardware synth.
+
+PipeWire also shows ALSA MIDI ports in the JACK patchbay. So midi2toMPE's ALSA
+ports appear there a second time, as bridged ports, beside its JACK ones. If you
+only connect things in the patchbay, the `--no-alsa` argument drops the
+duplicates. Programs that take MIDI only through ALSA, such as Surge XT's
+standalone app, show up in the patchbay as bridged ports too. midi2toMPE's JACK
+`out` can still be connected to them.
+
+Surge XT has no NSM support. RaySession can start and stop it with the session as
+a "Ray-Hack" client, but it does not save Surge's patch. So set MPE on, with a
+bend range of 48, in Surge's own default settings.
 
 ## What is converted
 

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=midi2toMPE
+GenericName=MIDI 2.0 to MPE converter
+Comment=Plays MIDI 2.0 microtonal notes on MPE and MIDI 1.0 synths
+Exec=midi2toMPE
+TryExec=midi2toMPE
+Terminal=false
+Categories=AudioVideo;Audio;Midi;
+# It has no window, so it stays out of desktop menus; session managers such as
+# RaySession still list it, from X-NSM-Capable.
+NoDisplay=true
+X-NSM-Capable=true

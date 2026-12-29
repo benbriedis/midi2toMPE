@@ -27,7 +27,10 @@ target_link_libraries(midi2toMPE PRIVATE converter_core PkgConfig::JACK PkgConfi
                       PkgConfig::LIBLO Threads::Threads)
 target_compile_options(midi2toMPE PRIVATE -Wall -Wextra)
 
+include(GNUInstallDirs)
 install(TARGETS midi2toMPE)
+# Lets session managers (RaySession and others) list it as an NSM client.
+install(FILES data/midi2toMPE.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 
 enable_testing()
 add_executable(converter_test tests/converterTest.cpp)
