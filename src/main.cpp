@@ -6,7 +6,9 @@
 // play in tune: MPE for polyphonic MPE synths such as Surge XT, or mono-bend (a
 // pitch bend before each note, on one channel) for synths without MPE.
 //
-// In and out on both of Linux's MIDI systems, any or all at once:
+// In and out on one of Linux's MIDI systems, or both (the ports setting; JACK by
+// default). Each has its own client, named for it, e.g. "midi2toMPE (Jack)" and
+// "midi2toMPE (Native)", so a patchbay showing both makes clear which is which:
 //   - JACK: a "32 bit raw UMP" input, which needs PipeWire's JACK (pipewire-jack 1.4
 //     or later; jack2 has no such port type), and an ordinary JACK MIDI output.
 //   - the ALSA sequencer: a MIDI 2.0 client (Linux 6.5+, alsa-lib 1.2.10+) with an
@@ -81,7 +83,6 @@ struct Options {
     std::string name = kAppName;
     std::vector<std::pair<std::string, std::string>> settings;   // in the order given
     std::vector<std::string> jackFrom, jackTo, alsaFrom, alsaTo;
-    bool useJack = true, useAlsa = true;
 };
 
 // Everything the running converter needs. One of it, made once the client name is
@@ -215,15 +216,26 @@ std::string startEngine(const std::string& name, const Options& opt)
     sem_init(&e.released, 0, 0);
     std::string err;
 
-    if (opt.useJack) {
+    // One system's ports unless asked for both: under PipeWire, ALSA ports show in
+    // the JACK graph too, through its MIDI bridge, so both would list every port twice.
+    // The " (...)" suffix is also a form RaySession recognises as the same client.
+    const Ports ports = e.settings.ports;
+    if (ports != Ports::Native) {
         jack_status_t status;
-        e.client = jack_client_open(name.c_str(), JackNoStartServer, &status);
-        if (!e.client) std::fprintf(stderr, "No JACK server: ALSA only\n");
+        e.client = jack_client_open((name + " (Jack)").c_str(), JackNoStartServer, &status);
+        if (!e.client) return "no JACK server (for native ALSA ports alone, use --ports native)";
     }
-    if (opt.useAlsa) {
-        e.alsaOk = e.alsa.open(name, err);
-        if (!e.alsaOk) std::fprintf(stderr, "No ALSA MIDI 2.0 ports: %s\n", err.c_str());
+    if (ports != Ports::Jack) {
+        e.alsaOk = e.alsa.open(name + " (Native)", err);
+        if (!e.alsaOk) {
+            if (ports == Ports::Native) return "no ALSA MIDI 2.0 ports: " + err;
+            std::fprintf(stderr, "No ALSA MIDI 2.0 ports: %s\n", err.c_str());
+        }
     }
+    if (!e.alsaOk && !(opt.alsaFrom.empty() && opt.alsaTo.empty()))
+        std::fprintf(stderr, "ALSA connections ignored: no ALSA ports (see --ports)\n");
+    if (!e.client && !(opt.jackFrom.empty() && opt.jackTo.empty()))
+        std::fprintf(stderr, "JACK connections ignored: no JACK ports (see --ports)\n");
     if (e.client) {
         e.in = jack_port_register(e.client, "in", kUmpPortType, JackPortIsInput, 0);
         if (!e.in)
@@ -248,10 +260,10 @@ std::string startEngine(const std::string& name, const Options& opt)
         if (jack_activate(e.client) != 0) return "could not activate the JACK client";
         for (const auto& src : opt.jackFrom)
             if (!e.in || jack_connect(e.client, src.c_str(), jack_port_name(e.in)) != 0)
-                std::fprintf(stderr, "Could not connect JACK %s to %s:in\n", src.c_str(), name.c_str());
+                std::fprintf(stderr, "Could not connect JACK %s to %s:in\n", src.c_str(), jack_get_client_name(e.client));
         for (const auto& dst : opt.jackTo)
             if (jack_connect(e.client, jack_port_name(e.out), dst.c_str()) != 0)
-                std::fprintf(stderr, "Could not connect JACK %s:out to %s\n", name.c_str(), dst.c_str());
+                std::fprintf(stderr, "Could not connect JACK %s:out to %s\n", jack_get_client_name(e.client), dst.c_str());
     } else {
         // ALSA alone: the conversion runs on the ALSA thread.
         e.alsa.start([](const uint32_t* w, int n) { engine.conv->handle(w, n, alsaSink); },
@@ -266,11 +278,14 @@ std::string startEngine(const std::string& name, const Options& opt)
     e.running = true;
 
     std::printf("%s: %s\n", name.c_str(), e.settings.describe().c_str());
-    if (e.in)  std::printf("  JACK in  %s:in, out %s:out\n", name.c_str(), name.c_str());
-    else if (e.client) std::printf("  JACK out %s:out\n", name.c_str());
+    if (e.client) {
+        const char* j = jack_get_client_name(e.client);
+        if (e.in) std::printf("  JACK    \"%s\": in, out\n", j);
+        else      std::printf("  JACK    \"%s\": out only\n", j);
+    }
     if (e.alsaOk)
-        std::printf("  ALSA in  %s:in (%s), out %s:out (%s)\n", name.c_str(), e.alsa.inAddress().c_str(),
-                    name.c_str(), e.alsa.outAddress().c_str());
+        std::printf("  Native  \"%s (Native)\": in (%s), out (%s)\n", name.c_str(),
+                    e.alsa.inAddress().c_str(), e.alsa.outAddress().c_str());
     std::fflush(stdout);
     return "";
 }
@@ -319,16 +334,17 @@ void usage(const char* exe)
         "                        the synth when it is connected\n"
         "\n"
         "Ports:\n"
-        "  -n, --name NAME       JACK and ALSA client name (default %s; a session\n"
-        "                        manager chooses its own)\n"
+        "  -n, --name NAME       client name, before \" (Jack)\" or \" (Native)\" (default\n"
+        "                        %s; a session manager chooses its own)\n"
         "  -c, --connect PORT    connect JACK port PORT to the input (e.g. -c luvie:inst1,\n"
         "                        a Luvie \"Jack MIDI 2\" port); may be repeated\n"
         "  -o, --output PORT     connect the JACK output to PORT; may be repeated\n"
         "  -s, --alsa-connect P  connect ALSA port P to the input (e.g. -s luvie:inst1, a\n"
         "                        Luvie \"Native MIDI 2\" port); may be repeated\n"
         "  -t, --alsa-output P   connect the ALSA output to P; may be repeated\n"
-        "      --no-jack         ALSA only\n"
-        "      --no-alsa         JACK only\n"
+        "  -p, --ports WHICH     jack (default), native (ALSA) or both. PipeWire shows\n"
+        "                        ALSA ports in the JACK graph too, so both lists every\n"
+        "                        port twice\n"
         "  -h, --help            this text\n"
         "\n"
         "Under a Non Session Manager (e.g. RaySession) the settings are kept in the\n"
@@ -355,12 +371,10 @@ bool parseArgs(int argc, char** argv, Options& o)
         else if (a == "-o" || a == "--output")         o.jackTo.push_back(next());
         else if (a == "-s" || a == "--alsa-connect")   o.alsaFrom.push_back(next());
         else if (a == "-t" || a == "--alsa-output")    o.alsaTo.push_back(next());
-        else if (a == "--no-jack")                     o.useJack = false;
-        else if (a == "--no-alsa")                     o.useAlsa = false;
+        else if (a == "-p" || a == "--ports")          o.settings.emplace_back("ports", next());
         else if (a == "-h" || a == "--help")           { usage(argv[0]); std::exit(0); }
         else { std::fprintf(stderr, "unknown option %s\n\n", a.c_str()); usage(argv[0]); return false; }
     }
-    if (!o.useJack && !o.useAlsa) { std::fprintf(stderr, "--no-jack and --no-alsa leave nothing\n"); return false; }
     return true;
 }
 

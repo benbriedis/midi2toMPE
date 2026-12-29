@@ -202,12 +202,13 @@ void settingsFile(const char* dir)
     s.bendRange = 24;
     s.channel = 4;
     s.sendRanges = false;
+    s.ports = Ports::Native;
     std::string err;
     const std::string path = std::string(dir) + "/midi2toMPE-test.conf";
     check(s.save(path, err), "saves");
     Settings t;
     check(t.load(path, err) && t.mode == Mode::MonoBend && t.bendRange == 24 && t.channel == 4 &&
-          !t.sendRanges, "loads what it saved");
+          !t.sendRanges && t.ports == Ports::Native, "loads what it saved");
     check(!t.set("members", "16", err) || !t.valid(err), "rejects 16 members");
     std::remove(path.c_str());
 }

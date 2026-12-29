@@ -39,6 +39,15 @@ bool toBool(const std::string& v, bool& out)
 
 } // namespace
 
+const char* portsName(Ports p)
+{
+    switch (p) {
+    case Ports::Native: return "native";
+    case Ports::Both:   return "both";
+    default:            return "jack";
+    }
+}
+
 bool Settings::valid(std::string& error) const
 {
     if (members < 1 || members > 15)     { error = "members must be 1 to 15"; return false; }
@@ -61,6 +70,12 @@ bool Settings::set(const std::string& key, const std::string& value, std::string
     else if (key == "channel")     ok = toInt(value, channel);
     else if (key == "in-channel")  ok = toInt(value, inChannel);
     else if (key == "send-ranges") ok = toBool(value, sendRanges);
+    else if (key == "ports") {
+        if (value == "jack")        ports = Ports::Jack;
+        else if (value == "native") ports = Ports::Native;
+        else if (value == "both")   ports = Ports::Both;
+        else ok = false;
+    }
     else { error = "unknown setting " + key; return false; }
     if (!ok) error = "bad value for " + key + ": " + value;
     return ok;
@@ -96,7 +111,8 @@ bool Settings::save(const std::string& path, std::string& error) const
         << "bend-range = " << bendRange << "   # 0: 48 for mpe, 2 for mono\n"
         << "channel = " << channel << "   # mono's output channel\n"
         << "in-channel = " << inChannel << "   # 0: every input channel\n"
-        << "send-ranges = " << (sendRanges ? "yes" : "no") << "\n";
+        << "send-ranges = " << (sendRanges ? "yes" : "no") << "\n"
+        << "ports = " << portsName(ports) << "   # jack, native (ALSA) or both\n";
     if (!out) { error = "cannot write " + path; return false; }
     return true;
 }

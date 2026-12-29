@@ -19,17 +19,26 @@ in one of two forms:
 
 ## Inputs and outputs
 
-Any of these, at once:
+On one of these, chosen with `--ports jack` (the default), `--ports native` or
+`--ports both`. Each system's client is named for it, so a patchbay shows which
+is which:
 
-- **JACK** (PipeWire's JACK): a `32 bit raw UMP` input and an ordinary MIDI
-  output. Use a Luvie *Jack MIDI 2* port. JACK input is converted in the same
-  cycle, at its own frame, so it adds no latency. jack2 cannot make UMP ports.
-- **ALSA sequencer**: a MIDI 2.0 client with ports `in` and `out`. Use a Luvie
-  *Native MIDI 2* port, or connect hardware synths. This needs Linux 6.5+ and
-  alsa-lib 1.2.10+. With JACK running, ALSA input is passed on one JACK period
-  after it arrives.
+- **Jack** (PipeWire's JACK): client `midi2toMPE (Jack)`, with a `32 bit raw
+  UMP` input `in` and an ordinary MIDI output `out`. Use a Luvie *Jack MIDI 2*
+  port. JACK input is converted in the same cycle, at its own frame, so it adds
+  no latency. jack2 cannot make UMP ports.
+- **Native** (the ALSA sequencer): client `midi2toMPE (Native)`, a MIDI 2.0 client
+  with ports `in` and `out`. Use a Luvie *Native MIDI 2* port, or connect
+  hardware synths. This needs Linux 6.5+ and alsa-lib 1.2.10+. With JACK running
+  too, ALSA input is passed on one JACK period after it arrives.
 
-Every output gets the same stream.
+With both, every output gets the same stream.
+
+Under PipeWire, ALSA MIDI ports also appear in the JACK graph, through PipeWire's
+MIDI bridge. There they are listed as `Midi-Bridge` ports, e.g.
+`midi2toMPE (Native):in (playback)`. So with `--ports both`, each midi2toMPE port
+is listed twice in a JACK patchbay, once in each block. That is why the default
+uses only one system.
 
 ## The synth's side
 
@@ -66,12 +75,12 @@ manager cannot find the program there, install to `/usr/local` instead.
 
 ## Running
 
-    midi2toMPE -c luvie:inst1        # from Luvie's Jack MIDI 2 port
-    midi2toMPE -s luvie:inst1        # from Luvie's Native MIDI 2 port (ALSA)
-    midi2toMPE --mode mono --bend-range 24 -t "reface CS:0"   # to a hardware synth
+    midi2toMPE -c luvie:inst1                     # from Luvie's Jack MIDI 2 port
+    midi2toMPE --ports native -s luvie:inst1      # from Luvie's Native MIDI 2 port
+    midi2toMPE --ports native --mode mono --bend-range 24 -t "reface CS:0"   # to a hardware synth
 
-Then connect the synth to `midi2toMPE:out` (JACK or ALSA), from the synth's
-own MIDI input settings or a patchbay. ALSA ports can be given by number or
+Then connect `midi2toMPE (Jack):out` or `midi2toMPE (Native):out` to the synth,
+from the synth's own MIDI input settings or a patchbay. ALSA ports can be given by number or
 name (`client:port`).
 
 With Surge XT, MPE must be on and its MPE bend range must match `--bend-range`,
@@ -87,7 +96,8 @@ converts a single input channel.
 ## Sessions (NSM) and RaySession
 
 Under a Non Session Manager it takes its client name from the session, e.g.
-`midi2toMPE.nABCD`, and its JACK and ALSA ports appear under that name. It keeps
+`midi2toMPE.nABCD`, and its ports appear as `midi2toMPE.nABCD (Jack)` (or
+`(Native)`). RaySession recognises that form as the same client. It keeps
 its settings in a `.conf` file in the session folder. Options given on the
 command line override the file, and are saved into it.
 
@@ -102,20 +112,22 @@ To use it in RaySession:
      `-m mono -b 24` for a mono synth with a ±24 semitone bend; or
    - edit `midi2toMPE.nABCD.conf` in the session folder, then restart the client.
 4. Connect it in the patchbay:
-   - a Luvie *Jack MIDI 2* output to `midi2toMPE.nABCD:in`;
-   - `midi2toMPE.nABCD:out` to the synth.
+   - a Luvie *Jack MIDI 2* output to `midi2toMPE.nABCD (Jack):in`;
+   - `midi2toMPE.nABCD (Jack):out` to the synth.
 
    RaySession saves the connections with the session.
 
 To drive several synths, add one midi2toMPE per synth, e.g. one in MPE mode for
 Surge XT and one in mono mode for a hardware synth.
 
-PipeWire also shows ALSA MIDI ports in the JACK patchbay. So midi2toMPE's ALSA
-ports appear there a second time, as bridged ports, beside its JACK ones. If you
-only connect things in the patchbay, the `--no-alsa` argument drops the
-duplicates. Programs that take MIDI only through ALSA, such as Surge XT's
-standalone app, show up in the patchbay as bridged ports too. midi2toMPE's JACK
-`out` can still be connected to them.
+By default midi2toMPE shows only its JACK ports. Programs that take MIDI only through ALSA, such as Surge XT's standalone app,
+show up in the patchbay as PipeWire's bridged ports, marked "(playback)" or
+"(capture)". midi2toMPE's JACK `out` can be connected to them.
+
+Connect Luvie's *Jack MIDI 2* output to midi2toMPE's JACK `in`, not to a bridged
+ALSA port. Linking a JACK MIDI 2.0 output to a bridged ALSA MIDI 2.0 input once
+crashed PipeWire 1.6.2's MIDI bridge (in `libspa-alsa`). That took every JACK
+client down with it.
 
 Surge XT has no NSM support. RaySession can start and stop it with the session as
 a "Ray-Hack" client, but it does not save Surge's patch. So set MPE on, with a

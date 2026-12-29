@@ -18,6 +18,15 @@ enum class Mode {
     MonoBend,
 };
 
+// Which of Linux's MIDI systems to make ports on: JACK, or the system's own ("native",
+// the ALSA sequencer, as Luvie calls it), or both. Under PipeWire, ALSA ports also
+// show in the JACK graph through its MIDI bridge, so both lists every port twice.
+enum class Ports {
+    Jack,
+    Native,
+    Both,
+};
+
 struct Settings {
     Mode mode       = Mode::Mpe;
     int  members    = 15;   // MPE member channels, 1 to 15
@@ -25,6 +34,7 @@ struct Settings {
     int  channel    = 1;    // mono-bend's output channel, 1 to 16
     int  inChannel  = 0;    // only convert this input channel, 1 to 16; 0 = every channel
     bool sendRanges = true; // tell the synth its zone and bend range (MCM and RPN 0)
+    Ports ports     = Ports::Jack;
 
     // The bend range in effect: MPE's standard 48 for member channels, or MIDI's
     // standard 2 for one channel.
@@ -42,5 +52,7 @@ struct Settings {
 
     std::string describe() const;
 };
+
+const char* portsName(Ports p);
 
 #endif
