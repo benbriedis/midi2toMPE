@@ -210,6 +210,10 @@ void settingsFile(const char* dir)
     check(t.load(path, err) && t.mode == Mode::MonoBend && t.bendRange == 24 && t.channel == 4 &&
           !t.sendRanges && t.ports == Ports::Native, "loads what it saved");
     check(!t.set("members", "16", err) || !t.valid(err), "rejects 16 members");
+    check(!t.set("ports", "2", err) && err == "ports must be jack, native or both, not \"2\"" &&
+          t.ports == Ports::Native, "a bad value is refused, saying what would do");
+    check(!t.set("bend-range", "two", err) && err == "bend-range must be a whole number, not \"two\"",
+          "and so for a number");
     std::remove(path.c_str());
 }
 

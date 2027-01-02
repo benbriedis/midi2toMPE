@@ -382,7 +382,13 @@ bool parseArgs(int argc, char** argv, Options& o)
 bool applyOptions(const Options& o, Settings& s, std::string& err)
 {
     for (const auto& [k, v] : o.settings)
-        if (!s.set(k, v, err)) return false;
+        if (!s.set(k, v, err)) {
+            err = "--" + err;
+            // -p is easily typed for -b, and a number can only have been meant for that.
+            if (k == "ports" && !v.empty() && v.find_first_not_of("0123456789") == std::string::npos)
+                err += " (did you mean -b " + v + "?)";
+            return false;
+        }
     return s.valid(err);
 }
 
@@ -408,12 +414,17 @@ int main(int argc, char** argv)
             confPath = path + ".conf";
             std::string err;
             struct stat st;
-            if (stat(confPath.c_str(), &st) == 0 && !engine.settings.load(confPath, err)) return err;
-            if (!applyOptions(opt, engine.settings, err)) return err;
+            Settings s;
+            if (stat(confPath.c_str(), &st) == 0 && !s.load(confPath, err)) return err;
+            if (!applyOptions(opt, s, err)) return err;
+            engine.settings = s;
             if (!engine.settings.save(confPath, err)) return err;
             return startEngine(clientId, opt);
         },
         [&]() -> std::string {
+            // Not open, because the settings were bad or there were no ports to be had:
+            // nothing here is newer than the file, which may hold an edit to put right.
+            if (!engine.running) return "";
             std::string err;
             return engine.settings.save(confPath, err) ? "" : err;
         });

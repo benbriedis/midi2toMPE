@@ -60,7 +60,9 @@ bool Settings::valid(std::string& error) const
 bool Settings::set(const std::string& key, const std::string& value, std::string& error)
 {
     bool ok = true;
+    const char* wants = "a whole number";
     if (key == "mode") {
+        wants = "mpe or mono";
         if (value == "mpe")       mode = Mode::Mpe;
         else if (value == "mono") mode = Mode::MonoBend;
         else ok = false;
@@ -69,15 +71,16 @@ bool Settings::set(const std::string& key, const std::string& value, std::string
     else if (key == "bend-range")  ok = toInt(value, bendRange);
     else if (key == "channel")     ok = toInt(value, channel);
     else if (key == "in-channel")  ok = toInt(value, inChannel);
-    else if (key == "send-ranges") ok = toBool(value, sendRanges);
+    else if (key == "send-ranges") { wants = "yes or no"; ok = toBool(value, sendRanges); }
     else if (key == "ports") {
+        wants = "jack, native or both";
         if (value == "jack")        ports = Ports::Jack;
         else if (value == "native") ports = Ports::Native;
         else if (value == "both")   ports = Ports::Both;
         else ok = false;
     }
     else { error = "unknown setting " + key; return false; }
-    if (!ok) error = "bad value for " + key + ": " + value;
+    if (!ok) error = key + " must be " + wants + ", not \"" + value + "\"";
     return ok;
 }
 
